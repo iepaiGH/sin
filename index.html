@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>正弦函数：居中作图演示</title>
+    <style>
+        :root {
+            --r: 80px;
+            --duration: 5s;
+            --origin-x: 350px; /* 相对坐标系原点 */
+            --origin-y: 250px;
+            --pi: 3.1415926535;
+            --circumference: calc(2 * var(--pi) * var(--r));
+        }
+
+        /* 全屏居中容器 */
+        body {
+            background: #121212;
+            color: #fff;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center; /* 垂直居中 */
+            align-items: center;    /* 水平居中 */
+            font-family: 'Times New Roman', serif;
+            overflow: hidden;
+        }
+
+        /* 控制台布局 */
+        .controls {
+            margin-bottom: 20px;
+            background: #252525;
+            padding: 12px 20px;
+            border-radius: 8px;
+            display: flex;
+            gap: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            align-items: center;
+            z-index: 100;
+        }
+
+        .param-group { border-right: 1px solid #444; padding-right: 10px; display: flex; align-items: center; gap: 5px; }
+        input { width: 45px; padding: 5px; background: #333; border: 1px solid #555; color: #fff; text-align: center; border-radius: 4px;}
+
+        button {
+            padding: 6px 12px; font-size: 13px; cursor: pointer;
+            background: #333; border: 1px solid #555; color: white; border-radius: 4px;
+            transition: 0.2s;
+        }
+        button:hover { border-color: #1e90ff; background: #444; }
+        .btn-primary { background: #1e90ff; border: none; }
+        .btn-warn { background: #e67e22; border: none; }
+        .btn-special { background: #9b59b6; border: none; font-weight: bold; }
+
+        /* 作图区：容器大小根据内容自适应 */
+        .scene { 
+            position: relative; 
+            width: 1150px; 
+            height: 500px; 
+            background: #1a1a1a; 
+            border: 2px solid #333; 
+            border-radius: 4px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        /* 坐标轴 */
+        .axis { position: absolute; background: #666; }
+        .x-axis { width: 1050px; height: 1px; left: 50px; top: var(--origin-y); }
+        .y-axis { width: 1px; height: 400px; left: var(--origin-x); top: calc(var(--origin-y) - 200px); }
+
+        .track { position: absolute; top: var(--origin-y); left: var(--origin-x); height: 3px; background: #ff4757; width: 0; z-index: 1; }
+
+        .circle-base {
+            position: absolute; width: calc(var(--r) * 2); height: calc(var(--r) * 2);
+            border-radius: 50%; box-sizing: border-box; transition: opacity 0.3s;
+        }
+
+        #wheel {
+            left: calc(var(--origin-x) - var(--r)); 
+            top: calc(var(--origin-y) - var(--r) * 2);
+            border: 2px solid #1e90ff; z-index: 5;
+            animation: roll var(--duration) linear forwards; animation-play-state: paused;
+        }
+
+        #static-circle {
+            left: calc(var(--origin-x) - (var(--pi) * var(--r) / 2) - var(--r));
+            top: calc(var(--origin-y) - var(--r)); border: 2px solid #2ecc71; z-index: 2;
+        }
+
+        .perp-line { position: absolute; width: 1px; border-left: 1px dashed #2ecc71; opacity: 0.4; }
+        .vector-line { position: absolute; width: 2px; background: #ffa502; z-index: 6; transition: left 1.5s ease-in-out; }
+        .vector-line::after { content: ''; position: absolute; left: -4px; border: 5px solid transparent; }
+        .up::after { top: -5px; border-bottom-color: inherit; }
+        .down::after { bottom: -5px; border-top-color: inherit; }
+
+        #svg-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        #sine-path { fill: none; stroke: #9b59b6; stroke-width: 3; stroke-linecap: round; }
+        #drawing-dot { fill: #fff; stroke: #9b59b6; stroke-width: 2; display: none; }
+
+        .tick { position: absolute; top: 50%; left: 50%; width: 6px; height: 2px; background: #ffa502; transform-origin: left center; }
+        .label-text { position: absolute; width: 50px; text-align: center; font-size: 11px; left: 50%; top: 50%; margin-left: -25px; margin-top: -10px; }
+        .table-marker { position: absolute; top: var(--origin-y); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; opacity: 0; transition: opacity 0.3s; }
+        .table-label { margin-top: 5px; font-size: 13px; color: #ffa502; white-space: nowrap; }
+
+        @keyframes roll {
+            0% { transform: translateX(0) rotate(0deg); }
+            100% { transform: translateX(var(--circumference)) rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="controls">
+    <div class="param-group">
+        <span>等分数:</span>
+        <input type="number" id="inputSegments" value="12" min="4" max="120">
+        <button onclick="applySettings()" class="btn-primary">应用</button>
+    </div>
+    <button id="btnPlay">滚动</button>
+    <button id="btnToggleWheel">隐藏滚动圆</button>
+    <button id="btnToggleLines">隐藏固定圆垂线</button>
+    <button id="btnTranslate" class="btn-warn">执行平移</button>
+    <button id="btnDrawCurve" class="btn-special">绘制轨迹</button>
+    <button onclick="location.reload()">重置</button>
+</div>
+
+<div class="scene">
+    <svg id="svg-layer">
+        <path id="sine-path" d=""></path>
+        <circle id="drawing-dot" r="5"></circle>
+    </svg>
+    <div class="axis x-axis"></div>
+    <div class="axis y-axis"></div>
+    <div class="track" id="track"></div>
+    <div id="wheel" class="circle-base"></div>
+    <div id="static-circle" class="circle-base"></div>
+    <div id="original-lines-container"></div>
+    <div id="cloned-lines-container"></div>
+</div>
+
+<script>
+    // 逻辑部分保持不变，仅更新了 originY 的参考值以配合新的容器高度
+    const r = 80, originX = 350, originY = 250, pi = Math.PI;
+    const circumference = 2 * pi * r;
+    let segments = 12;
+    let originalLinesData = [];
+    let isDrawing = false;
+    let markers = [];
+
+    function getRadianLabel(i, n) {
+        if (i === 0) return "0";
+        if (i === n) return "2π";
+        function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+        let num = i * 2, den = n, common = gcd(num, den);
+        num /= common; den /= common;
+        let res = num === 1 ? "π" : num + "π";
+        return den === 1 ? res : res + "/" + den;
+    }
+
+    function isKeyPoint(i, n) {
+        const ratio = i / n;
+        return [0, 0.25, 0.5, 0.75, 1].some(key => Math.abs(ratio - key) < 0.001);
+    }
+
+    function initScene() {
+        document.getElementById('wheel').innerHTML = '';
+        document.getElementById('static-circle').innerHTML = '';
+        document.getElementById('original-lines-container').innerHTML = '';
+        document.getElementById('cloned-lines-container').innerHTML = '';
+        document.querySelectorAll('.table-marker').forEach(el => el.remove());
+        document.getElementById('sine-path').setAttribute('d', '');
+        document.getElementById('track').style.width = '0';
+        
+        segments = parseInt(document.getElementById('inputSegments').value) || 12;
+        originalLinesData = [];
+        markers = [];
+
+        for (let i = 0; i <= segments; i++) {
+            const angleDeg = (i * 360 / segments);
+            const radS = (-angleDeg) * (pi / 180);
+            const showText = segments <= 12 || isKeyPoint(i, segments);
+
+            if(i < segments) {
+                createWheelDecor(document.getElementById('wheel'), 90 - angleDeg, i, segments, '#1e90ff', showText);
+                createWheelDecor(document.getElementById('static-circle'), -angleDeg, i, segments, '#2ecc71', showText);
+                
+                const sx = (originX - (pi * r / 2)) + Math.cos(radS) * r;
+                const sy = originY + Math.sin(radS) * r;
+                const line = document.createElement('div');
+                line.className = 'perp-line';
+                line.style.left = sx + 'px';
+                line.style.top = (sy < originY ? sy : originY) + 'px';
+                line.style.height = Math.abs(originY - sy) + 'px';
+                line.style.visibility = 'hidden';
+                document.getElementById('original-lines-container').appendChild(line);
+                originalLinesData.push({ x: sx, y: sy, h: originY - sy });
+            }
+
+            const div = document.createElement('div');
+            div.className = 'table-marker';
+            const dist = (i * circumference) / segments;
+            div.style.left = (originX + dist) + 'px';
+            div.innerHTML = `<div style="width:2px;height:8px;background:#ffa502"></div>` + 
+                            (showText ? `<div class="table-label">${getRadianLabel(i, segments)}</div>` : '');
+            document.querySelector('.scene').appendChild(div);
+            markers.push({ element: div, pos: dist });
+        }
+    }
+
+    function createWheelDecor(parent, angle, index, total, color, showText) {
+        const rad = angle * (pi / 180);
+        const tick = document.createElement('div');
+        tick.className = 'tick';
+        tick.style.transform = `rotate(${angle}deg) translateX(${r - 6}px)`;
+        parent.appendChild(tick);
+        if(showText) {
+            const txt = document.createElement('div');
+            txt.className = 'label-text';
+            txt.style.color = color;
+            txt.style.transform = `translate(${Math.cos(rad)*r*0.75}px, ${Math.sin(rad)*r*0.75}px)`;
+            txt.innerHTML = getRadianLabel(index, total);
+            parent.appendChild(txt);
+        }
+    }
+
+    function applySettings() {
+        initScene();
+        const wheel = document.getElementById('wheel');
+        wheel.style.animation = 'none';
+        wheel.offsetHeight; 
+        wheel.style.animation = `roll var(--duration) linear forwards`;
+        wheel.style.animationPlayState = 'paused';
+    }
+
+    // 绑定事件
+    document.getElementById('btnPlay').onclick = function() {
+        document.getElementById('wheel').style.animationPlayState = 'running';
+        const update = () => {
+            const matrix = new WebKitCSSMatrix(window.getComputedStyle(document.getElementById('wheel')).transform);
+            const x = matrix.m41;
+            document.getElementById('track').style.width = Math.min(x, circumference) + 'px';
+            markers.forEach(m => { if (x >= m.pos - 1) m.element.style.opacity = "1"; });
+            if (x < circumference - 0.5) requestAnimationFrame(update);
+        };
+        update();
+    };
+
+    document.getElementById('btnToggleWheel').onclick = function() {
+        const wheel = document.getElementById('wheel');
+        const isHidden = wheel.style.opacity === "0";
+        wheel.style.opacity = isHidden ? "1" : "0";
+        this.textContent = isHidden ? "显示滚动圆" : "隐藏滚动圆";
+    };
+
+    document.getElementById('btnToggleLines').onclick = function() {
+        const lines = document.getElementById('original-lines-container').children;
+        if(!lines.length) return;
+        const hidden = lines[0].style.visibility === 'hidden';
+        for(let l of lines) l.style.visibility = hidden ? 'visible' : 'hidden';
+        this.textContent = hidden ? "隐藏固定圆垂线" : "显示固定圆垂线";
+    };
+
+    document.getElementById('btnTranslate').onclick = () => {
+        const container = document.getElementById('cloned-lines-container');
+        container.innerHTML = '';
+        const delay = Math.max(15, 1200 / segments);
+        originalLinesData.forEach((data, i) => {
+            setTimeout(() => {
+                const vector = document.createElement('div');
+                const isUp = data.h > 0;
+                vector.className = `vector-line ${isUp ? 'up' : 'down'}`;
+                vector.style.borderColor = '#ffa502';
+                vector.style.left = data.x + 'px';
+                vector.style.top = (isUp ? originY - data.h : originY) + 'px';
+                vector.style.height = Math.abs(data.h) + 'px';
+                container.appendChild(vector);
+                requestAnimationFrame(() => {
+                    vector.style.left = (originX + (i * circumference / segments)) + 'px';
+                });
+            }, i * delay);
+        });
+    };
+
+    document.getElementById('btnDrawCurve').onclick = () => {
+        if (isDrawing) return;
+        isDrawing = true;
+        const path = document.getElementById('sine-path');
+        const dot = document.getElementById('drawing-dot');
+        dot.style.display = 'block';
+        let curX = 0;
+        let d = `M ${originX} ${originY}`;
+        function animate() {
+            if (curX <= circumference) {
+                const rad = -(curX / r);
+                const y = originY + Math.sin(rad) * r;
+                d += ` L ${originX + curX} ${y}`;
+                path.setAttribute('d', d);
+                dot.setAttribute('cx', originX + curX);
+                dot.setAttribute('cy', y);
+                curX += 2.5;
+                requestAnimationFrame(animate);
+            } else { isDrawing = false; dot.style.display = 'none'; }
+        }
+        animate();
+    };
+
+    initScene();
+</script>
+</body>
+</html>
